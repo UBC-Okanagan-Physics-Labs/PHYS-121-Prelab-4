@@ -97,7 +97,8 @@ def Installer():
     import sys
     import subprocess
     cnt = 0
-    package_names = ['uncertainties', 'pdfkit', 'PyPDF2']
+    package_names = ['uncertainties']
+    #package_names = ['uncertainties', 'pdfkit', 'PyPDF2']
     for name in package_names:
         spec = importlib.util.find_spec(name)
         if spec is None:
@@ -461,7 +462,7 @@ def LinearFit(xData, yData, yErrors = [], xlabel = 'x-axis', ylabel = 'y-axis', 
 # - modified 20230221                                                         #
 ############################################################################### 
 # Start the 'PowerLaw' function.
-def PowerLaw(xData, yData, yErrors = [], xlabel = 'x-axis', ylabel = 'y-axis', xUnits = '', yUnits = ''):
+def PowerLaw(xData, yData, yErrors = [], xlabel = 'x-axis', ylabel = 'y-axis', xUnits = '', yUnits = '', start = (1, 2, 0)):
     # Check to see if the elements of dataArray are numpy arrays.  If they are, convert to lists
     Coeff = ''
     Power = ''
@@ -518,10 +519,10 @@ def PowerLaw(xData, yData, yErrors = [], xlabel = 'x-axis', ylabel = 'y-axis', x
         else:
             display(Markdown('$y = A\,(x/1$ ' + xUnits + '$)^N\,+ \,C$'))
         if len(yErrors) == 0: 
-            a_fit, cov = curve_fit(PowerFunc, xData, yData/ymax)
+            a_fit, cov = curve_fit(PowerFunc, xData, yData/ymax, p0 = start)
             display(Markdown('This is an **UNWEIGHTED** fit.'))
         else:
-            a_fit, cov = curve_fit(PowerFunc, xData, yData/ymax, sigma = yErrors/ymax)
+            a_fit, cov = curve_fit(PowerFunc, xData, yData/ymax, sigma = yErrors/ymax, p0 = start)
             display(Markdown('This is a **WEIGHTED** fit.'))
 
         Coeff = a_fit[0]*ymax
@@ -581,6 +582,11 @@ def PowerLaw(xData, yData, yErrors = [], xlabel = 'x-axis', ylabel = 'y-axis', x
         # Plot the best-fit line...
         xx = np.arange(xmin, xmax, (xmax-xmin)/5000)
         plt.plot(xx, Coeff*xx**Power + Offset, 'k-')
+
+        ax = plt.gca()
+        ax.relim()
+        ax.autoscale_view()
+        ax.set_aspect(1.0/ax.get_data_ratio(), adjustable='box')
 
         # Show the final plot.
         plt.show()
@@ -2139,3 +2145,50 @@ def save_time():
 
     # Write for grading/auditing
     (cwd / "save_time.txt").write_text(text, encoding="utf-8")
+
+
+###############################################################################
+# Average like columns in a dataframe (Lab #4: RH)                            #                                
+# - modified 20260228                                                         #
+############################################################################### 
+def average(df):
+    # -------------------------------------------------
+    # 1. Identify column names
+    # -------------------------------------------------
+    # Assuming:
+    #   Column 0 = something else
+    #   Column 1 = Diameter
+    #   Column 2 = RH
+    # If not, print(df.columns) and adjust accordingly.
+
+    diameter_col = df.columns[1]
+    rh_col = df.columns[2]
+
+    # -------------------------------------------------
+    # 2. Group by diameter
+    # -------------------------------------------------
+    grouped = df.groupby(diameter_col)
+
+    # -------------------------------------------------
+    # 3. Compute statistics
+    # -------------------------------------------------
+    summary = grouped[rh_col].agg(
+        RH='mean',
+        std_RH='std',
+        count='count'
+    ).reset_index()
+
+    # -------------------------------------------------
+    # 4. Compute standard error
+    # -------------------------------------------------
+    summary['RH_uncertainty'] = summary['std_RH'] / np.sqrt(summary['count'])
+
+    # -------------------------------------------------
+    # 5. Keep only requested columns
+    # -------------------------------------------------
+    result = summary[[diameter_col, 'RH', 'RH_uncertainty', 'count']]
+
+    # Optional: sort by diameter
+    result = result.sort_values(by=diameter_col)
+
+    return result
